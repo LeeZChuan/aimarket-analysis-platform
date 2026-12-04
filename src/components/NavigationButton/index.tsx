@@ -1,11 +1,9 @@
 /**
- * 导航按钮组件（左上角圆角按钮）
+ * 导航按钮组件（左上角收起入口）
  *
  * 功能：
- * - 固定在屏幕左上角的导航触发按钮
- * - 初始状态部分隐藏，鼠标悬停时展开
- * - 脉冲动画提示（悬停时取消）
- * - 渐变背景和发光效果
+ * - 默认贴合屏幕左上角，显示紧凑入口
+ * - 鼠标悬停或键盘聚焦时展开
  * - 点击打开侧边导航菜单
  *
  * 使用位置：
@@ -21,23 +19,13 @@ interface NavigationButtonProps {
 export function NavigationButton({ onClick }: NavigationButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="fixed left-3 top-3 z-40 h-11 w-11 rounded-xl border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] active:scale-95 sm:left-4 sm:top-4"
+      className="group fixed left-0 top-0 z-40 flex h-7 w-7 items-center justify-center rounded-br-xl border-b border-r border-[var(--border-primary)] bg-[var(--bg-secondary)] text-[var(--text-muted)] transition-all duration-200 hover:h-10 hover:w-10 hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] focus-visible:h-10 focus-visible:w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)] active:scale-95 motion-reduce:transition-none"
       title="导航菜单"
-      style={{
-        background: 'color-mix(in oklab, var(--bg-secondary) 86%, var(--accent-primary) 14%)',
-        borderColor: 'color-mix(in oklab, var(--border-primary) 60%, var(--accent-primary) 40%)',
-        color: 'var(--text-primary)',
-        boxShadow: 'var(--shadow-sm)'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'color-mix(in oklab, var(--bg-secondary) 74%, var(--accent-primary) 26%)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'color-mix(in oklab, var(--bg-secondary) 86%, var(--accent-primary) 14%)';
-      }}
+      aria-label="打开导航菜单"
     >
-      <Menu className="mx-auto h-5 w-5 transition-transform duration-200" />
+      <Menu className="h-4 w-4 transition-all duration-200 group-hover:h-5 group-hover:w-5 group-focus-visible:h-5 group-focus-visible:w-5 motion-reduce:transition-none" />
     </button>
   );
 }

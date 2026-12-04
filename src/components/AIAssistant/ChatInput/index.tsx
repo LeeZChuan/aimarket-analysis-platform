@@ -167,65 +167,15 @@ export function ChatInput({
     });
   };
 
-  // 获取模型简称
+  // 从官方显示名生成紧凑标签，完整名称保留在提示和下拉菜单中。
   const getModelShortName = (model: ModelOption | undefined): string => {
     if (!model) return 'Model';
-    const modelName = model.modelId;
-    // 常见模型简称映射
-    const shortNames: Record<string, string> = {
-      // DeepSeek
-      'deepseek-v4-flash': 'DS-V4-flash',
-      'deepseek-v4-pro': 'DS-V4-pro',
-      // OpenAI 新
-      'gpt-5.5': '5.5',
-      'gpt-5.4': '5.4',
-      'gpt-5.4-mini': '5.4-mini',
-      // OpenAI 旧
-      'gpt-4.1': '4.1',
-      'gpt-4.1-mini': '4.1-mini',
-      'gpt-4o': '4o',
-      'gpt-4o-mini': '4o-mini',
-      // Claude 新
-      'claude-fable-5': 'Fable-5',
-      'claude-sonnet-5': 'Sonnet-5',
-      'claude-opus-4-8': 'Opus-4.8',
-      // Claude 旧
-      'claude-sonnet-4-20250514': 'Sonnet-4',
-      'claude-opus-4-20250514': 'Opus-4',
-      'claude-3-7-sonnet-20250219': '3.7-Sonnet',
-      // Qwen 新
-      'qwen3.7-max': 'Q3.7-Max',
-      'qwen3.7-plus': 'Q3.7-Plus',
-      'qwen3.7-flash': 'Q3.7-Flash',
-      // Qwen 旧
-      'qwen-max': 'Q-Max',
-      'qwen-plus': 'Q-Plus',
-      'qwen-turbo': 'Q-Turbo',
-      // GLM 新
-      'glm-5.2': 'GLM-5.2',
-      'glm-5.1': 'GLM-5.1',
-      'glm-5': 'GLM-5',
-      // GLM 旧
-      'glm-4-plus': 'GLM-4+',
-      'glm-4-air': 'GLM-4-Air',
-      'glm-4-flash': 'GLM-4-Flash',
-      // Kimi 新
-      'kimi-k2.7-code': 'K2.7-Code',
-      'kimi-k2.6': 'K2.6',
-      'kimi-k2.5': 'K2.5',
-      // Kimi 旧
-      'moonshot-v1-8k': 'v1-8k',
-      'moonshot-v1-32k': 'v1-32k',
-      'moonshot-v1-128k': 'v1-128k',
-      // ERNIE 新
-      'ernie-5.1': 'ERNIE-5.1',
-      'ernie-5.0-thinking-preview': 'ERNIE-5.0T',
-      'ernie-4.5-turbo-128k-preview': 'ERNIE-4.5T',
-      // ERNIE 旧
-      'ernie-4.0-turbo-8k': 'ERNIE-4.0T',
-      'ernie-3.5-8k': 'ERNIE-3.5',
-    };
-    return shortNames[modelName] || modelName;
+    const name = model.name.split(' - ').slice(1).join(' - ') || model.name || model.modelId;
+    return name
+      .replace(/^DeepSeek\s+V?/i, 'DS ')
+      .replace(/^Claude\s+/i, '')
+      .replace(/^Kimi\s+/i, '')
+      .replace(/\bHighspeed\b/i, 'HS');
   };
 
   // 按供应商分组模型
@@ -275,11 +225,11 @@ export function ChatInput({
             rows={3}
           />
 
-          <div className="flex items-center justify-between px-2 pb-2">
-            <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-2 px-2 pb-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
               <button
                 onClick={handleRegionSelection}
-                className="p-1 rounded transition-colors"
+                className="shrink-0 p-1 rounded transition-colors"
                 style={{ color: 'var(--text-muted)' }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.background = 'var(--bg-tertiary)';
@@ -305,13 +255,13 @@ export function ChatInput({
                 </svg>
               </button>
 
-              <div className="h-3 w-px mx-0.5" style={{ background: 'var(--border-primary)' }} />
+              <div className="h-3 w-px mx-0.5 shrink-0" style={{ background: 'var(--border-primary)' }} />
 
-              {/* 模板/场景选择器 - 显示全部文字 */}
+              {/* 场景名保持单行，给模型和发送按钮保留空间。 */}
               <button
                 ref={sceneButtonRef}
                 onClick={handleScenePickerToggle}
-                className="flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] rounded transition-colors"
+                className="flex min-w-0 max-w-[40%] shrink-0 items-center gap-0.5 px-1.5 py-0.5 text-[11px] rounded transition-colors"
                 style={{ color: 'var(--text-muted)' }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.color = 'var(--text-primary)';
@@ -321,17 +271,20 @@ export function ChatInput({
                   e.currentTarget.style.color = 'var(--text-muted)';
                   e.currentTarget.style.background = 'transparent';
                 }}
-                title={currentScene?.description}
+                title={`场景: ${currentScene?.name || '选择场景'}${currentScene?.description ? ` · ${currentScene.description}` : ''}`}
+                aria-label={`切换场景，当前：${currentScene?.name || '未选择'}`}
               >
-                <span className="font-mono">{currentScene?.name || '选择场景'}</span>
-                <ChevronDown className="w-3 h-3" />
+                <span className="min-w-0 truncate font-mono">
+                  {currentScene?.id === 'general' ? '通用' : currentScene?.name || '场景'}
+                </span>
+                <ChevronDown className="w-3 h-3 shrink-0" />
               </button>
 
               {/* 模型选择器 - 简称显示 */}
               <button
                 ref={modelButtonRef}
                 onClick={handleModelPickerToggle}
-                className="flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] rounded transition-colors"
+                className="flex min-w-0 flex-1 items-center gap-0.5 px-1.5 py-0.5 text-[11px] rounded transition-colors"
                 style={{ color: 'var(--text-muted)' }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.color = 'var(--text-primary)';
@@ -342,16 +295,17 @@ export function ChatInput({
                   e.currentTarget.style.background = 'transparent';
                 }}
                 title={`模型: ${currentModel?.name || '选择模型'}`}
+                aria-label={`切换模型，当前：${currentModel?.name || '未选择'}`}
               >
-                <span className="font-mono">{getModelShortName(currentModel)}</span>
-                <ChevronDown className="w-3 h-3" />
+                <span className="min-w-0 max-w-[150px] truncate font-mono">{getModelShortName(currentModel)}</span>
+                <ChevronDown className="w-3 h-3 shrink-0" />
               </button>
             </div>
 
             {isLoading && onStop ? (
               <button
                 onClick={onStop}
-                className="p-1 rounded transition-colors"
+                className="shrink-0 p-1 rounded transition-colors"
                 style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)' }}
                 title="停止生成"
               >
@@ -363,7 +317,7 @@ export function ChatInput({
               <button
                 onClick={handleSend}
                 disabled={!input.trim() || isLoading}
-                className="p-1 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="shrink-0 p-1 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
                   background: 'var(--accent-primary)',
                   color: 'white',

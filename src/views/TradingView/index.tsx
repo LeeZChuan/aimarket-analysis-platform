@@ -100,7 +100,7 @@ export function TradingView() {
           borderBottom: '1px solid var(--border-primary)'
         }}
       >
-        <div className="text-[11px] sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="pl-8 text-[11px] sm:text-xs" style={{ color: 'var(--text-muted)' }}>
           {isMobile ? '移动端模式' : isCompact ? '紧凑布局' : '桌面布局'}
         </div>
         <div className="flex items-center gap-1.5">
