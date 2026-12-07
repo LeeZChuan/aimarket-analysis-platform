@@ -10,6 +10,8 @@ await build({
   bundle: true,
   format: 'esm',
   platform: 'node',
+  jsx: 'automatic',
+  define: { 'import.meta.env': '{}' },
   outfile,
 });
 

@@ -19,6 +19,8 @@ import {
 import type { AIMessage } from '../types/ai';
 import { conversationService } from '../services/conversationService';
 import { notifyError } from '../utils/notify';
+import { createConversationPreview } from '../utils/conversationPreview';
+import { mergeConversationPages } from '../utils/conversationHistory';
 
 // 当前项目统一走后端接口，不使用本地模式/Mock
 const DEFAULT_USE_LOCAL_MODE = false;
@@ -39,6 +41,14 @@ interface ConversationState {
   activeConversation: ConversationWithMessages | null;
   openTabs: ConversationListItem[];
   conversationList: ConversationListItem[];
+  isLoadingConversations: boolean;
+  isLoadingMoreConversations: boolean;
+  hasMoreConversations: boolean;
+  conversationsCursor?: string;
+  conversationListRemovedIds: string[];
+  conversationListFilter?: ConversationFilter;
+  conversationListRequestId: number;
+  conversationListError: string | null;
   localConversations: Map<string, LocalConversation>;
   isLoading: boolean;
   error: string | null;
@@ -65,6 +75,7 @@ interface ConversationState {
   createNewConversation: (params?: CreateConversationParams) => Promise<void>;
   loadConversation: (conversationId: string) => Promise<void>;
   loadConversations: (filter?: ConversationFilter) => Promise<void>;
+  loadMoreConversations: () => Promise<void>;
   addMessageToActive: (
     role: 'user' | 'assistant',
     content: string | AIMessage,
@@ -73,7 +84,7 @@ interface ConversationState {
   updateConversationTitle: (conversationId: string, title: string) => Promise<void>;
   closeTab: (conversationId: string) => void;
   openTab: (conversation: ConversationListItem) => void;
-  deleteConversation: (conversationId: string) => Promise<void>;
+  deleteConversation: (conversationId: string) => Promise<boolean>;
   clearError: () => void;
   initializeDefaultConversation: () => void;
 
@@ -102,6 +113,14 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   activeConversation: null,
   openTabs: [],
   conversationList: [],
+  isLoadingConversations: false,
+  isLoadingMoreConversations: false,
+  hasMoreConversations: false,
+  conversationsCursor: undefined,
+  conversationListRemovedIds: [],
+  conversationListFilter: undefined,
+  conversationListRequestId: 0,
+  conversationListError: null,
   localConversations: new Map(),
   isLoading: false,
   error: null,
@@ -318,11 +337,23 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
 
   loadConversations: async (filter?: ConversationFilter) => {
     const { useLocalMode, localConversations } = get();
+    const requestId = get().conversationListRequestId + 1;
+    set({
+      conversationListRequestId: requestId,
+      conversationListFilter: filter,
+      conversationList: [],
+      isLoadingConversations: true,
+      isLoadingMoreConversations: false,
+      hasMoreConversations: false,
+      conversationsCursor: undefined,
+      conversationListRemovedIds: [],
+      conversationListError: null,
+    });
 
     if (useLocalMode) {
       const localList: ConversationListItem[] = Array.from(localConversations.values()).map(
         (conv) => ({
-          // local 模式下 content 可能是结构化 AIMessage，这里只截取字符串用于列表展示
+          // 本地消息和接口列表使用相同的纯文本摘要格式。
           id: conv.id,
           title: conv.title,
           lastActivity: conv.lastActivity,
@@ -330,12 +361,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
           stockSymbol: conv.stockSymbol,
           lastMessage:
             conv.messages.length > 0
-              ? (() => {
-                  const lastContent = conv.messages[conv.messages.length - 1].content;
-                  return typeof lastContent === 'string'
-                    ? lastContent.substring(0, 100)
-                    : 'AI Message';
-                })()
+              ? createConversationPreview(conv.messages[conv.messages.length - 1].content)
               : undefined,
         })
       );
@@ -344,22 +370,50 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
 
       set({
         conversationList: localList,
-        isLoading: false,
+        isLoadingConversations: false,
       });
       return;
     }
 
-    set({ isLoading: true, error: null });
     try {
       const result = await conversationService.getConversations(filter);
-      set({
-        conversationList: result.conversations,
-        isLoading: false,
-      });
+      if (get().conversationListRequestId !== requestId) return;
+      set((current) => ({
+        conversationList: result.conversations.filter((item) => !current.conversationListRemovedIds.includes(item.id)),
+        isLoadingConversations: false,
+        hasMoreConversations: result.hasMore && !!result.cursor,
+        conversationsCursor: result.cursor,
+      }));
     } catch (error) {
+      if (get().conversationListRequestId !== requestId) return;
       set({
-        error: error instanceof Error ? error.message : 'Failed to load conversations',
-        isLoading: false,
+        conversationListError: error instanceof Error ? error.message : 'Failed to load conversations',
+        isLoadingConversations: false,
+      });
+    }
+  },
+
+  loadMoreConversations: async () => {
+    const state = get();
+    const cursor = state.conversationsCursor;
+    if (state.isLoadingConversations || state.isLoadingMoreConversations || !state.hasMoreConversations || !cursor) return;
+    const requestId = state.conversationListRequestId;
+    set({ isLoadingMoreConversations: true, conversationListError: null });
+    try {
+      const result = await conversationService.getConversations(state.conversationListFilter, 20, cursor);
+      if (get().conversationListRequestId !== requestId) return;
+      set((current) => ({
+        conversationList: mergeConversationPages(current.conversationList, result.conversations)
+          .filter((item) => !current.conversationListRemovedIds.includes(item.id)),
+        isLoadingMoreConversations: false,
+        hasMoreConversations: result.hasMore && !!result.cursor && result.cursor !== cursor,
+        conversationsCursor: result.cursor,
+      }));
+    } catch (error) {
+      if (get().conversationListRequestId !== requestId) return;
+      set({
+        isLoadingMoreConversations: false,
+        conversationListError: error instanceof Error ? error.message : 'Failed to load more conversations',
       });
     }
   },
@@ -425,7 +479,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
                   title: newTitle,
                   messageCount: tab.messageCount + 1,
                   lastActivity: now,
-                  lastMessage: typeof content === 'string' ? content.substring(0, 100) : 'AI Message',
+                  lastMessage: createConversationPreview(content),
                 }
               : tab
           ),
@@ -436,7 +490,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
                   title: newTitle,
                   messageCount: conv.messageCount + 1,
                   lastActivity: now,
-                  lastMessage: typeof content === 'string' ? content.substring(0, 100) : 'AI Message',
+                  lastMessage: createConversationPreview(content),
                 }
               : conv
           ),
@@ -472,7 +526,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
                 ...tab,
                 messageCount: tab.messageCount + 1,
                 lastActivity: message.createdAt,
-                lastMessage: typeof content === 'string' ? content.substring(0, 100) : 'AI Message',
+                lastMessage: createConversationPreview(content),
               }
             : tab
         ),
@@ -622,6 +676,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         localConversations: newLocalConversations,
         openTabs: state.openTabs.filter((tab) => tab.id !== conversationId),
         conversationList: state.conversationList.filter((conv) => conv.id !== conversationId),
+        conversationListRemovedIds: [...state.conversationListRemovedIds, conversationId],
         activeConversationId:
           state.activeConversationId === conversationId ? null : state.activeConversationId,
         activeConversation:
@@ -631,7 +686,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         planSuggestion:
           state.activeConversationId === conversationId ? null : state.planSuggestion,
       }));
-      return;
+      return true;
     }
 
     try {
@@ -640,6 +695,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       set((state) => ({
         openTabs: state.openTabs.filter((tab) => tab.id !== conversationId),
         conversationList: state.conversationList.filter((conv) => conv.id !== conversationId),
+        conversationListRemovedIds: [...state.conversationListRemovedIds, conversationId],
         activeConversationId:
           state.activeConversationId === conversationId ? null : state.activeConversationId,
         activeConversation:
@@ -649,10 +705,12 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         planSuggestion:
           state.activeConversationId === conversationId ? null : state.planSuggestion,
       }));
+      return true;
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : 'Failed to delete conversation',
       });
+      return false;
     }
   },
 
@@ -705,7 +763,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
               ...tab,
               messageCount: tab.messageCount + 1,
               lastActivity: now,
-              lastMessage: content.substring(0, 100),
+              lastMessage: createConversationPreview(content),
             }
           : tab
       ),
@@ -795,7 +853,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
               ...tab,
               messageCount: tab.messageCount + 1,
               lastActivity: now,
-              lastMessage: fullContent.substring(0, 100),
+              lastMessage: createConversationPreview(fullContent),
             }
           : tab
       ),

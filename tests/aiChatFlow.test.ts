@@ -5,6 +5,8 @@ import {
   takeKLineContextSnapshot,
 } from '../src/components/AIAssistant/chatRequestBuilder';
 import { parseConversationMessageContent } from '../src/services/messageContentParser';
+import { createConversationPreview } from '../src/utils/conversationPreview';
+import './conversationHistory.test';
 
 function assert(condition: unknown, message: string): void {
   if (!condition) throw new Error(message);
@@ -149,6 +151,33 @@ assertEqual(
   parseConversationMessageContent('assistant', assistantArrayJson),
   assistantArrayJson,
   'assistant non-text JSON arrays should remain plain text',
+);
+
+assertEqual(
+  createConversationPreview(legacyAssistantBlocks),
+  '标题 正文',
+  'history should show text from serialized content blocks without Markdown syntax',
+);
+assertEqual(
+  createConversationPreview({ text: '## 趋势分析\n**趋势向上**', toolCalls: [{ output: '内部工具结果' }] }),
+  '趋势分析 趋势向上',
+  'history should extract agent text without tool metadata',
+);
+assertEqual(
+  createConversationPreview({ type: 'markdown', content: '关注[支撑位](https://example.com)与 `RSI`' }),
+  '关注支撑位与 RSI',
+  'local AIMessage history should contain plain text',
+);
+assertEqual(createConversationPreview(userJson), userJson, 'literal JSON should retain its content');
+assertEqual(
+  createConversationPreview('MA_20 > MA_60，跌幅 -5.2%'),
+  'MA_20 > MA_60，跌幅 -5.2%',
+  'history should preserve financial notation',
+);
+assertEqual(
+  createConversationPreview('😀'.repeat(120)),
+  '😀'.repeat(99) + '…',
+  'preview truncation should preserve complete Unicode characters',
 );
 
 console.log('aiChatFlow tests passed');

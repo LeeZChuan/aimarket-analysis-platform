@@ -75,6 +75,7 @@ export interface UpdateConversationParams {
 export interface ConversationListItem {
   id: string;
   title: string;
+  /** 最近一条消息的纯文本摘要，省略 Markdown 和工具元数据。 */
   lastMessage?: string;
   lastActivity: Date;
   messageCount: number;
